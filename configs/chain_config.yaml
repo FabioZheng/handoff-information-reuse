@@ -1,0 +1,51 @@
+# Repeated-handoff degradation experiment.
+# Model/runtime settings continue to come from config.yaml.
+
+datasets:
+  wikipedia_random:
+    source: generated_wikipedia
+    local_jsonl: data/wikipedia_random/questions.jsonl
+    source_pages_jsonl: data/wikipedia_random/source_pages.jsonl
+    # The builder retains every character of each selected plaintext page; it
+    # rejects pages outside this size range instead of truncating them.
+    pages: 10
+    min_page_characters: 4000
+    max_page_characters: 40000
+    max_page_attempts: 20
+    # Kept independently from the mid-capability model being measured.
+    model_id: openai/gpt-5.2
+    reasoning: {effort: high}
+    cost_cap_usd: 12.0
+
+sampling:
+  seed: 20260811
+  n_target_per_dataset: 20
+  n_candidates_per_dataset: 20
+
+# All variants retain every gold document. Only distractor load changes.
+contexts:
+  # Each item retains one complete randomly selected Wikipedia page. There are
+  # no benchmark distractor documents left in this replacement dataset.
+  full:
+    max_documents: all
+
+# Depth 0 answers directly from the selected documents. At depth N, the final
+# answer sees the result of N consecutive free-form compression calls.
+depths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+seeds: [1, 2]
+
+analysis:
+  bootstrap_resamples: 10000
+  ci_level: 0.95
+  primary_metric: f1
+  bertscore:
+    enabled: true
+    model_type: roberta-large
+    num_layers: 17
+    batch_size: 64
+    rescale_with_baseline: true
+
+outputs:
+  root: results/chain
+  run_root: runs/chain
+  data_root: data/chain
