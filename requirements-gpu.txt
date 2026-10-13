@@ -1,4 +1,6 @@
-# Separate Linux GPU environment; leaves the existing experiments untouched.
+# Linux GPU environment for the writer, reader and judge stages (local vLLM).
+# The three pins below are part of the protocol: vllm_backend.py refuses to run
+# when an installed version differs from the lock in the config.
 vllm==0.29.0
 # vLLM 0.29.0's native Pixtral loader imports PixtralRotaryEmbedding, which
 # Transformers 5.17 removed.  These pins keep Qwen and Mistral in one audited
@@ -7,11 +9,7 @@ transformers==5.10.4
 # Transformers 5.10.4 permits <=0.23.0, and PyPI publishes that final version
 # only as 0.23.0rc0.  Pin the available compatible wheel explicitly.
 tokenizers==0.23.0rc0
-pyyaml>=6.0
-pyarrow>=14.0
-pandas>=2.0
-numpy>=1.26
-requests>=2.31
-matplotlib>=3.8
-langdetect>=1.0.9
 huggingface-hub>=1.5,<2
+pyyaml>=6.0
+numpy>=1.26
+matplotlib>=3.8

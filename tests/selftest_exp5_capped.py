@@ -15,7 +15,8 @@ synthetic backend results and checks every one:
  9. the violation notice is byte-identical across arms;
 10. no prompt or notice anywhere contains floor, target or fill wording;
 11. fill ratio, realized words and realized tokens are recorded;
-12. a shared run manifest survives distinct Slurm array task identities.
+12. a shared run manifest survives distinct Slurm array task identities;
+13. the protocol files and the frozen config still resolve to the stored main run.
 
     python tests/selftest_exp5_capped.py
 """
@@ -31,11 +32,12 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src" / d) for d in ('', 'analysis', 'latent', 'builders')]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src" / d) for d in ('', 'analysis')]
 
 import exp5_prompts as ep  # noqa: E402
+import exp5_runs  # noqa: E402
 import run_exp5_capped as rc  # noqa: E402
-from reuse_common import source_view, words  # noqa: E402
+from reuse_common import config, source_view, words  # noqa: E402
 
 SOURCE = ("Ada Lovelace wrote the first published algorithm intended for a machine. "
           "She collaborated with Charles Babbage on the Analytical Engine. "
@@ -160,7 +162,7 @@ def check_no_fill_wording() -> None:
     texts = [ep.system_prompt(), ep.QUESTION_PREFIX, ep.SELECTION_TASK]
     for cap in (32, 1024):
         texts.append(ep.cap_clause(cap))
-        texts.append(ep.INITIAL_INSTRUCTION + ep.cap_clause(cap))
+        texts.append(ep.SUMMARY_TASK + ep.cap_clause(cap))
         texts.append(ep.SELECTION_TASK + ep.cap_clause(cap))
     # Rendered prompts too, with the source block removed so a forbidden word
     # inside the document under test cannot mask or fake a failure.
@@ -240,6 +242,28 @@ def check_array_manifest_is_scheduler_independent() -> None:
     print("12. shared manifest ignores per-array Slurm identities")
 
 
+def check_stored_run_is_reachable() -> None:
+    """The later stages find the reported main run, and a fresh checkout finds its own."""
+    cfg = config(str(ROOT / "configs/exp5_cap_only_frozen_config.yaml"))
+    signature = rc.protocol_hash(cfg)
+    assert signature in exp5_runs.STORED, (
+        "a protocol file (run_exp5_capped.PROTOCOL_CODE) or the frozen config changed, so the "
+        "later stages no longer find the stored main run; revert the change or start a new run")
+    stored = exp5_runs.STORED[signature]
+    original_root = rc.ROOT
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            rc.ROOT = Path(tmp)
+            assert exp5_runs.parent_signature(cfg) == signature, "a fresh checkout must use its own run"
+            manifest = Path(tmp) / cfg["run_root"] / "main" / stored[:12] / "manifest.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text("{}", encoding="utf-8")
+            assert exp5_runs.parent_signature(cfg) == stored, "the stored run must be continued"
+    finally:
+        rc.ROOT = original_root
+    print(f"13. protocol {signature[:12]} resolves to the stored main run {stored[:12]}")
+
+
 def main() -> int:
     check_short_accepted()
     check_exact_cap_accepted()
@@ -251,6 +275,7 @@ def main() -> int:
     check_no_fill_wording()
     check_record_schema()
     check_array_manifest_is_scheduler_independent()
+    check_stored_run_is_reachable()
     print("\nALL CAP-ONLY CHECKS PASSED")
     return 0
 

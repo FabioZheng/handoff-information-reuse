@@ -1,12 +1,10 @@
-# exp5_cap_only: Experiment 5's writer prompt plus one hard maximum.
+# exp5_cap_only: the minimal-pair writer prompt plus one hard maximum.
 #
-# Separate from reuse_config.yaml so the legacy runs keep their protocol
-# identity and their outputs stay readable as a forced-fill diagnostic. The
-# cohort, the models and the inference lock are deliberately identical, so the
-# only thing that differs between the two families is the prompt and the
-# length contract.
+# The study template. Calibration runs use it as it is (with --allow-unfrozen);
+# src/freeze_exp5_budgets.py turns it into exp5_cap_only_frozen_config.yaml,
+# which the main run and every later stage use.
 #
-# There is no fill_floor and no corrections count here, because the contract is
+# There is no fill floor and no corrections count here, because the contract is
 # one-sided: L_actual <= B. A message shorter than the cap is accepted and
 # recorded. Regeneration happens only for a genuine protocol violation, and the
 # count lives in run_exp5_capped.MAX_REGENERATIONS rather than in the config,
@@ -33,10 +31,10 @@ budgets:
   absolute: [32, 64, 128, 256, 512, 1024]
   frozen: false
   calibrated_from: null
-  # Freeze rule, written 2026-09-21 before the calibration diagnostic
-  # (job 28712184) returned. Applied mechanically by
-  # src/analyse_exp5_calibration.py; the conditioned-minus-generic contrast is
-  # never computed on calibration data, so it cannot influence the grid.
+  # Freeze rule, written 2026-09-21 before the calibration run returned.
+  # Applied mechanically by src/analysis/analyse_exp5_calibration.py; the
+  # conditioned-minus-generic contrast is never computed on calibration data,
+  # so it cannot influence the grid.
   #
   # Per corpus, from development data only:
   #   binding(B)  = share of documents whose uncapped generic message
@@ -83,8 +81,7 @@ judge:
   revision: 2db69c1c3e91a05d2c64a3185acfbaf36f744e25
   tensor_parallel: 1
   max_model_len: 16384
-# Identical to the legacy lock, so a cross-family comparison is not also a
-# comparison of decoding or library versions.
+# Protocol settings: part of every request identity and of the protocol hash.
 inference:
   dtype: bfloat16
   temperature: 0.0

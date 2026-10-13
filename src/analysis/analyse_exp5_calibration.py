@@ -13,9 +13,9 @@ written before this run returned.
 
 What it deliberately does not do: compute any conditioned-minus-generic
 utility. Conditioned answers are discarded at load time. Conditioned messages
-are read only for their lengths, which item 9 of the design asks for and which
-cannot reveal the effect under study. The grid is chosen from the generic
-control and the uncapped length distribution alone.
+are read only for their lengths, which cannot reveal the effect under study.
+The grid is chosen from the generic control and the uncapped length
+distribution alone.
 
     python src/analysis/analyse_exp5_calibration.py --writer mistral24
 """
@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ('', 'analysis', 'latent', 'builders')]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ('', 'analysis')]
 
 from reuse_common import CLOSED_BOOK, config, read_rows, source_view  # noqa: E402
 

@@ -41,7 +41,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ('', 'analysis', 'latent', 'builders')]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ('', 'analysis')]
 
 import analyse_exp5_capped as base  # noqa: E402
 from reuse_common import config, read_rows  # noqa: E402
@@ -237,7 +237,7 @@ def evidence_profile(doc: dict, text: str, anchor: dict | None) -> dict:
             tier = tier_of(doc, anchor, q)
             if sets and tier:
                 out[tier] += evidence_recall(tokens, sets)
-    grams = base.sx.ngrams(text, 5)
+    grams = base.ngrams(text, 5)
     out["repeated_5grams"] = len(grams) - len(set(grams))
     return out
 

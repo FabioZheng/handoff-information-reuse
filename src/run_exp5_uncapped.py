@@ -1,4 +1,4 @@
-"""Natural-length calibration: Experiment 5's prompt, no length clause at all.
+"""Natural-length calibration: the writer prompt with no length clause at all.
 
 This answers one question and only one: does showing the writer the current
 question change how much it writes when nothing constrains the channel? It is
@@ -12,8 +12,9 @@ study.
     python src/run_exp5_uncapped.py --model mistral24 --split development
     python src/run_exp5_uncapped.py --model mistral24 --fake      # plumbing only
 
-Outputs go to ``runs/exp5_uncapped/`` and ``results/exp5_uncapped/``; nothing
-here reads or writes the earlier reuse run roots.
+Outputs go to ``runs/exp5_uncapped/`` and ``results/exp5_uncapped/``. Only the
+cohort, model and inference settings of the config are read, which the study
+template and its frozen copy share.
 """
 
 from __future__ import annotations
@@ -183,7 +184,7 @@ def summarise(messages: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", default="configs/reuse_config.yaml")
+    parser.add_argument("--config", default="configs/exp5_cap_only_config.yaml")
     parser.add_argument("--split", default="development")
     parser.add_argument("--model", default="mistral24")
     parser.add_argument("--anchors", type=int, default=2,

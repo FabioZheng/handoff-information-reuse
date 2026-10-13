@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ('', 'analysis', 'latent', 'builders')]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ('', 'analysis')]
 
 import analyse_exp5_capped as base  # noqa: E402
 import analyse_exp5_followup as fu  # noqa: E402

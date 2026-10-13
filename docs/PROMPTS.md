@@ -4,11 +4,13 @@ Every prompt the study sends to a model, copied from the code. `{cap}` is the wo
 document, `{question}` the current question. The source files are `src/exp5_prompts.py` (writer),
 `src/reuse_common.py` (reader and answer judge) and `src/analysis/judge_exp5_allocation.py` (allocation judge).
 
+The code calls the paper's summarizer the *writer* and its answerer the *reader*.
+
 ## Writer
 
-The writer prompt is Experiment 5's minimal pair, reused byte for byte (`tests/selftest_exp5_prompts.py`
-rebuilds it from the original module and checks equality), plus one clause appended identically to both arms.
-Generic and query-aware prompts differ only in the question line.
+The writer prompt is one minimal pair plus one clause appended identically to both arms. Generic and
+query-aware prompts differ only in the question line. `tests/selftest_exp5_prompts.py` checks the rendered
+prompts against the text below and against the prompt hashes every stored run records.
 
 **System, all arms**
 
@@ -36,18 +38,33 @@ Question the final agent must answer: {question}
 Write concise prose research notes that preserve all evidence needed to answer the question. Do not answer the question directly and do not add unsupported facts. Your handoff message must contain at most {cap} words.
 ```
 
-**Sentence copier.** The source is shown as numbered sentences (`[S1] … [S2] …`), and the instruction line
-becomes the one below, again with or without the question line. The chosen sentences are packed in source
-order up to the budget, so the reader sees the paper's exact sentences.
+**Sentence selection.** The source is shown as numbered sentences, one per line, each with its word count,
+and the instruction line becomes the one below, again with or without the question line. The writer returns
+sentence IDs in priority order; they are taken in that order while they fit the budget and delivered in
+source order, so the reader sees the paper's exact sentences.
 
 ```text
+Source material:
+[0] (9 words) {first sentence}
+[1] (21 words) {second sentence}
+...
+
 Select complete source sentences. Return only a JSON array of integer sentence IDs, ranked by selection priority. The receiver will see their exact text in source order, not the IDs. Never invent an ID or repeat one. Your handoff message must contain at most {cap} words.
 ```
 
 **No budget** (`run_exp5_uncapped.py`): the summary prompts without the final clause.
 
-The generic arm inherits Experiment 5's wording "preserve all evidence needed to answer the question" although
-it sees no question. Both arms carry this sentence, so the question line remains the only difference.
+The generic arm carries the wording "preserve all evidence needed to answer the question" although it sees no
+question. Both arms carry this sentence, so the question line remains the only difference.
+
+**Retry notice.** A reply that breaks the contract (over the budget, empty, or not a list of sentence IDs) is
+regenerated up to twice from the same prompt plus one line, identical across arms; a reply shorter than the
+budget is never sent back. After the last attempt an over-budget summary is cut to the budget at a sentence
+boundary.
+
+```text
+Previous attempt feedback: {what was wrong, e.g. "Message has 131 words; it may contain at most 120."} Regenerate the response.
+```
 
 ## Reader
 

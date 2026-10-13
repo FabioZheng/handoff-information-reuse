@@ -1,52 +1,34 @@
-.venv/
-.venv-wsl/
+# Python, editors and operating system
 __pycache__/
 *.pyc
+.venv/
+.venv-*
+.idea/
+.DS_Store
 *.tmp
 *.part
 
-# Large + regenerable. The cache is worth keeping locally (reruns are free)
-# but not worth committing.
+# Large and regenerable: the model request cache and the raw dataset downloads.
 cache/
 data/raw/
 
-# Committed on purpose so runs are reproducible:
-#   data/sampled_ids.json
-#   data/filtered_questions.jsonl
-.idea/
-
-# Personal research profile and the Obsidian vault generated from it. Kept
-# locally, never published — they describe the author rather than the probe.
-research/
-obsidian/
-.obsidian/
-
-# Runner stdout/stderr. These embed absolute local paths and are pure console
-# noise — the analysable output lives in the jsonl/csv artifacts beside them.
-runs/**/*.stdout.log
-runs/**/*.stderr.log
-runs/**/*.log
-runs/**/*.err.log
-logs/
-
-# Experiment 5 on the cluster: the job venv (a symlink in some checkouts, so no
-# trailing slash) and the run outputs. Analysed results live in results/exp5_*.
-.venv-*
-runs/exp5_cap_only/
-runs/exp5_uncapped/
-
-# Cluster launch scripts stay local; they carry scheduler and account details.
-hpc/
-
-# Machine outputs stay local: raw model outputs, and the tables behind each report.
-# results/ keeps each experiment's report and figures; the runners regenerate the rest.
+# Raw model outputs and runner logs stay local. results/ keeps each analysis's
+# report and figures; the analyses regenerate the tables behind them.
 runs/
+logs/
 results/**/*.csv
 results/**/*.json
 results/**/*.jsonl
 results/**/*.txt
 results/**/*.pdf
+# The frozen config pins this file's SHA-256, so it is tracked.
 !results/exp5_cap_only/calibration/mistral24/calibration.json
 
-# Internal audit notes stay local.
+# Cluster launch scripts stay local; they carry scheduler and account details.
+hpc/
+
+# Local notes
+research/
+obsidian/
+.obsidian/
 results/exp5_prompt_family/JOB_AUDIT.md

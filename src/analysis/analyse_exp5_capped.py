@@ -51,9 +51,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ('', 'analysis', 'latent', 'builders')]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ('', 'analysis')]
 
-import size_metrics as sx  # noqa: E402
 from reuse_common import config, evidence_relationship, read_rows  # noqa: E402
 from exp5_runs import parent_signature  # noqa: E402
 from score import normalize_answer  # noqa: E402
@@ -69,7 +68,7 @@ STOPWORDS = set("""a an the of in on at to for from by with and or but is are wa
 it its this that these those as into than then there their they them he she his her we our you your
 i not no yes do does did has have had which who whom what when where why how also can could would
 should may might will shall""".split())
-UNSUPPORTED_SPEC = {"min_term_characters": 4}
+_WORD = re.compile(r"[\w']+", re.UNICODE)
 
 
 # ---------------------------------------------------------------------- load
@@ -99,6 +98,12 @@ def attach_verdicts(answers: list[dict], verdicts: list[dict]) -> None:
 
 def content_tokens(text: str) -> list[str]:
     return [t for t in normalize_answer(text).split() if t not in STOPWORDS]
+
+
+def ngrams(text: str, n: int) -> list[tuple[str, ...]]:
+    """Case-folded word n-grams, in order; repeats within one text show as duplicates."""
+    tokens = [w.casefold() for w in _WORD.findall(text or "")]
+    return [tuple(tokens[i:i + n]) for i in range(len(tokens) - n + 1)]
 
 
 def answer_recall(message: str, golds: list[str]) -> float | None:

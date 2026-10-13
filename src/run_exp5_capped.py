@@ -1,12 +1,11 @@
-"""Write/read/judge stages for the ``exp5_cap_only`` family.
+"""Write/read/judge stages for the ``exp5_cap_only`` family: the main run.
 
-Separate from the earlier reuse pipeline on purpose. That pipeline's protocol hash
-covers its own source, so editing it in place would move the legacy runs'
-identity and strand outputs that are still wanted as a forced-fill diagnostic.
-Nothing here imports its write path; only the pure helpers in ``reuse_common``
-are shared, and no existing run root is read or written.
+For every document and word budget, four writers produce a note: a summary and a
+sentence selection, each with and without the current question. A reader then
+answers every question of the document from each note alone, and a judge model
+gives each answer a secondary correct/incorrect verdict.
 
-The contract this implements, and the one the older pipeline does not:
+The length contract is one-sided:
 
     L_actual <= B, and nothing else.
 
@@ -18,15 +17,19 @@ the last attempt an over-cap message is truncated deterministically so the
 channel claim still holds.
 
 Every message records its nominal budget, realized words, realized tokens and
-fill ratio, plus the prompt provenance item 20 of the design calls for.
+fill ratio, plus the hashes of the prompt that produced it.
+
+A run lives in a folder named after ``protocol_hash``: the config (minus
+throughput settings) and the source of every file in ``PROTOCOL_CODE``. Editing
+any of them starts a new run root instead of mixing two protocols in one.
 
   write/<writer>/<doc>.json   the four arms at every budget, plus references
   read/<reader>/<doc>.json    answers to every question of the document
   judge/<reader>/<doc>.json   binary verdicts from the judge model
 
-    python src/run_exp5_capped.py --stage write --model mistral24 --split development
-    python src/run_exp5_capped.py --stage read  --model mistral24 --split development
-    python src/run_exp5_capped.py --stage judge --model mistral24 --split development
+    python src/run_exp5_capped.py --config configs/exp5_cap_only_frozen_config.yaml --split main --stage write
+    python src/run_exp5_capped.py --config configs/exp5_cap_only_frozen_config.yaml --split main --stage read
+    python src/run_exp5_capped.py --config configs/exp5_cap_only_frozen_config.yaml --split main --stage judge
 """
 
 from __future__ import annotations
@@ -63,7 +66,7 @@ ABSTENTIONS = {"insufficient evidence", "i dont know", "i do not know"}
 # Genuine protocol violations only. Nothing here fires on a short message.
 MAX_REGENERATIONS = 2
 PROTOCOL_CODE = ("exp5_prompts.py", "run_exp5_capped.py", "reuse_common.py",
-                 "vllm_backend.py", "score.py", "handoffs.py", "data.py")
+                 "vllm_backend.py", "score.py", "handoffs.py")
 
 
 # --------------------------------------------------------------------- setup
@@ -224,13 +227,18 @@ def write_jobs(doc: dict, cfg: dict, writer: str, grid: list[int],
     return jobs
 
 
+def annotated_evidence(doc: dict, question: dict) -> str:
+    """The paragraphs the first annotator marked as evidence, in document order."""
+    evidence_ids = set(question["evidence_sets"][0])
+    return "\n\n".join(p["text"] for p in doc["paragraphs"] if p["id"] in evidence_ids)
+
+
 def reference_messages(doc: dict) -> list[dict]:
+    """Per question: the full source, no evidence at all, and its annotated evidence."""
     rows = []
     for q in doc["questions"]:
-        evidence_ids = set(q["evidence_sets"][0])
-        evidence = "\n\n".join(p["text"] for p in doc["paragraphs"] if p["id"] in evidence_ids)
         for policy, text in (("full_source", doc["source"]), (CLOSED_BOOK, ""),
-                             ("annotated_evidence", evidence)):
+                             ("annotated_evidence", annotated_evidence(doc, q))):
             rows.append({"family": FAMILY, "policy": policy, "mechanism": "reference",
                          "question_visible": False, "anchor": None, "cap": words(text),
                          "labels": [policy], "block": "reference", "writer": "reference",
@@ -326,9 +334,8 @@ def judge_group(group: list[dict], cfg: dict, backend, run_dir: Path, reader: st
                     {**{k: answer[k] for k in ("message_id", "qid", "policy", "cap")},
                      "judge_correct": 0, "abstained": True, "parsed": True})
                 continue
-            evidence_ids = set(q["evidence_sets"][0])
-            evidence = "\n\n".join(p["text"] for p in doc["paragraphs"] if p["id"] in evidence_ids)
-            requests.append({"messages": judge_prompt(q["question"], q["golds"], evidence,
+            requests.append({"messages": judge_prompt(q["question"], q["golds"],
+                                                      annotated_evidence(doc, q),
                                                       answer["prediction"]),
                              "max_tokens": cfg["inference"]["judge_tokens"]})
             plan.append((doc, answer))
@@ -412,7 +419,7 @@ def run(args) -> Path | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", default="exp5_cap_only_config.yaml")
+    parser.add_argument("--config", default="configs/exp5_cap_only_config.yaml")
     parser.add_argument("--stage", choices=["write", "read", "judge"], default="write")
     parser.add_argument("--model", choices=list(WRITERS), default="mistral24")
     parser.add_argument("--split", choices=["development", "main"], default="development")

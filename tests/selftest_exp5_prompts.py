@@ -1,19 +1,20 @@
-"""Offline proof that the new prompt families are Experiment 5 plus one clause.
+"""Offline proof that the writer prompts are one minimal pair plus one clause.
 
-Four checks, no API key and no model:
+Five checks, no API key and no model:
 
-1. Provenance. ``exp5_prompts.user_prompt`` reproduces Experiment 5's own
-   ``compression_user_prompt`` byte for byte, for both arms. If anyone edits
-   the instruction, the system prompt or the question line in either place,
-   this fails.
+1. Provenance. The rendered prompts equal the text written out below, and the
+   prompt hashes equal the values every stored run records in its manifest
+   (``base_prompt_hash``, ``template_hashes``). If anyone edits the system
+   prompt, the instruction, the question line or the cap clause, this fails.
 2. ``exp5_uncapped`` is a minimal pair: conditioned minus the question line is
    byte-identical to generic, and generic does not contain the question.
 3. ``exp5_cap_only`` is a minimal pair under the same test, at every budget.
 4. ``exp5_cap_only`` is ``exp5_uncapped`` plus the identical cap clause in both
    arms, and the clause carries no floor, target or fill wording.
+5. The selection instruction is constant across arms and carries no fill cue.
 
-Writes the three diffs item 20 of the design requires to
-``results/exp5_prompt_family/PROMPT_DIFFS.txt``.
+Writes the prompt diffs to ``results/exp5_prompt_family/PROMPT_DIFFS.txt``
+(untracked).
 
     python tests/selftest_exp5_prompts.py
 """
@@ -25,10 +26,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src" / d) for d in ('', 'analysis', 'latent', 'builders')]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src" / d) for d in ('', 'analysis')]
 
 import exp5_prompts as ep  # noqa: E402
-from run_summary_generalization import compression_user_prompt  # noqa: E402
 
 SOURCE = ("Marie Curie conducted pioneering research on radioactivity in Paris. "
           "She was awarded the Nobel Prize in Physics in 1903 and in Chemistry in 1911. "
@@ -37,6 +37,37 @@ QUESTION_A = "In which year did Marie Curie win the Nobel Prize in Chemistry?"
 QUESTION_B = "Who shared the 1903 prize?"
 BUDGETS = (32, 64, 96, 128, 192, 256)
 
+# The prompts, written out independently of the module under test.
+INSTRUCTION = ("Write concise prose research notes that preserve all evidence needed to answer the "
+               "question. Do not answer the question directly and do not add unsupported facts.")
+EXPECTED_SYSTEM = ("You are a research handoff agent. Preserve every fact needed to answer the question. "
+                   "Your output will replace your entire input for the next agent, so omitted "
+                   "information is lost.")
+EXPECTED_GENERIC = f"Source material:\n[P1] {SOURCE}\n\n{INSTRUCTION}"
+EXPECTED_CONDITIONED = (f"Source material:\n[P1] {SOURCE}\n\n"
+                        f"Question the final agent must answer: {QUESTION_A}\n\n{INSTRUCTION}")
+
+# What the stored runs record. base_prompt_hash covers the system prompt, the
+# summary instruction and the question line; a template hash adds the family,
+# the mechanism and the cap clause. The budgets are the six of the main run.
+BASE_PROMPT_SHA256 = "183036dfdbff0136214eccdb52462479554e04b88f4074a20ce2624860df9b2c"
+TEMPLATE_SHA256 = {
+    ("generation", None): "c692eec6e1371c65dfdfe18baf0c8b6bbd2aea71adb9e809732b528feef5fa8d",
+    ("generation", 96): "90963514ccb66aa6d746837d79dfa1e56b6a31a9eb7d7dd5b5505c820cd095e6",
+    ("generation", 120): "d009b92706ac291d647bcf0a9b7592c884b3031dc576ad8d1035727ce07c787a",
+    ("generation", 144): "f673ea636c1e29afeb6d9a66522c1139171800e90ddc4e8180c9077dc670dd2c",
+    ("generation", 176): "fc56702050daf809027f9be3ac4d30c0c70e752e3ce67a5a10fb074f70e77216",
+    ("generation", 208): "b9ffc2a0aae8c00ec9e615e73f429d8efc56b8d04bf784c5b9beb95d554604bd",
+    ("generation", 256): "8ca35884cda0f54624cece6056e37ba597ca3b879d70ecda2821d2838fb503f1",
+    ("selection", None): "bf48e35bd6ee4a0bb02e514fb948dcf09ad9063ba94f552d181e24e60ed39c56",
+    ("selection", 96): "7e824660111086d8d7fa18efed79a00402ea4d86539b8c4519eb70e362e1bc5e",
+    ("selection", 120): "d6fdc16f8657828b8d25ea820d6e13dfab1e8a3bb09637460b69f4fee3f0cf8a",
+    ("selection", 144): "03608ddec737cbadd9f8425c50ba692a6e313363b587aac03d146b4d856e0e79",
+    ("selection", 176): "4614c661d567867da5aa30bf036f3095011bc0ea1b70473cbb4776213c42f6c2",
+    ("selection", 208): "6661258d858c66735c3a6ebc8166cce764efb86cf0c9e60920481d78f2062cf0",
+    ("selection", 256): "88b9b7687e71ab93af3310e0a07f345d3906f9b3833a66dd5030cc5c9ede5b2a",
+}
+
 # Wording that would turn a maximum into a target, a floor or an invitation to
 # expand. None of it may appear in the clause this module adds.
 FORBIDDEN = ("at least", "minimum", "aim for", "approximately", "about ",
@@ -44,22 +75,23 @@ FORBIDDEN = ("at least", "minimum", "aim for", "approximately", "about ",
              "as close", "neither much", "fewer words", "stop when")
 
 
-def _pair() -> dict:
-    return {"passages": [{"text": SOURCE}], "question_A": QUESTION_A,
-            "question_B": QUESTION_B}
-
-
 def check_provenance() -> None:
-    pair = _pair()
-    for mode, question in (("conditioned", QUESTION_A), ("generic", None)):
-        original = compression_user_prompt(pair, None, mode, 1, None)
+    assert ep.system_prompt() == EXPECTED_SYSTEM, "system prompt drifted"
+    for arm, question, expected in (("conditioned", QUESTION_A, EXPECTED_CONDITIONED),
+                                    ("generic", None, EXPECTED_GENERIC)):
         rebuilt = ep.user_prompt(SOURCE, question, None)
-        if original != rebuilt:
+        if expected != rebuilt:
             diff = "\n".join(difflib.unified_diff(
-                original.splitlines(), rebuilt.splitlines(),
-                "experiment_5", "exp5_prompts", lineterm=""))
-            raise AssertionError(f"{mode} prompt drifted from Experiment 5:\n{diff}")
-    print("1. provenance: both arms reproduce Experiment 5 byte for byte")
+                expected.splitlines(), rebuilt.splitlines(),
+                "expected", "exp5_prompts", lineterm=""))
+            raise AssertionError(f"{arm} prompt drifted:\n{diff}")
+    if ep.base_prompt_hash() != BASE_PROMPT_SHA256:
+        raise AssertionError("base prompt hash differs from the one the stored runs record")
+    for (mechanism, cap), expected in TEMPLATE_SHA256.items():
+        if ep.template_hash(cap, mechanism) != expected:
+            raise AssertionError(f"{mechanism} template at cap {cap} differs from the stored runs")
+    print("1. provenance: both arms match the written-out prompt, and the base and "
+          f"{len(TEMPLATE_SHA256)} template hashes match the stored runs")
 
 
 def check_minimal_pair(cap: int | None, mechanism: str = "generation") -> None:
@@ -114,7 +146,7 @@ def write_diffs() -> Path:
     out = ROOT / "results" / "exp5_prompt_family" / "PROMPT_DIFFS.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     blocks = [
-        "Only the Experiment 5 question line may differ within a family.",
+        "Only the question line may differ within a family.",
         "Only the identical maximum-word clause may differ between families.",
         f"base prompt sha256   {ep.base_prompt_hash()}",
         f"uncapped template    {ep.template_hash(None)}",

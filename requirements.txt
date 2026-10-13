@@ -1,9 +1,6 @@
-requests>=2.31
-pyyaml>=6.0
-pandas>=2.0
-pyarrow>=14.0
+# Analyses and offline selftests (CPU).
 numpy>=1.26
-tqdm>=4.66
+pyyaml>=6.0
 matplotlib>=3.8
-langdetect>=1.0.9
-bert-score>=0.3.13
+# Sentence-level allocation judge only: hosted models through OpenRouter.
+requests>=2.31
